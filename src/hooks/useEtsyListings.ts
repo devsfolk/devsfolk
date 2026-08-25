@@ -64,7 +64,7 @@ export const useEtsyListings = (productId?: string) => {
 
         const { data: listingRow, error: listingError } = await supabase
           .from('etsy_listings')
-          .select('*')
+          .select('id, shop_id, listing_id, product_id, title, description, price, images, shop_section_id, taxonomy_id, sync_status, last_synced_at')
           .eq('product_id', productId)
           .maybeSingle();
 
@@ -90,8 +90,8 @@ export const useEtsyListings = (productId?: string) => {
         }
 
         const [variationResult, questionResult] = await Promise.all([
-          supabase.from('etsy_listing_variations').select('*').eq('listing_id', nextListing.listing_id),
-          supabase.from('etsy_personalization_questions').select('*').eq('listing_id', nextListing.listing_id),
+          supabase.from('etsy_listing_variations').select('id, listing_id, sku, properties, price, quantity').eq('listing_id', nextListing.listing_id),
+          supabase.from('etsy_personalization_questions').select('id, listing_id, question_type, prompt, is_required, max_length, choices').eq('listing_id', nextListing.listing_id),
         ]);
 
         if (cancelled) {

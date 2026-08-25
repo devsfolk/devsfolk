@@ -699,6 +699,115 @@ const mapReviewRow = (row: any): Review => ({
   createdAt: row.created_at ?? Date.now(),
 });
 
+const DATA_IMAGE_URL_PATTERN = /^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i;
+
+const isDataImageUrl = (value: unknown) => {
+  if (typeof value !== 'string') {
+    return false;
+  }
+
+  return DATA_IMAGE_URL_PATTERN.test(value.trim());
+};
+
+const getDataImageExtension = (mimeType: string) => {
+  if (mimeType === 'image/jpeg') return 'jpg';
+  if (mimeType === 'image/png') return 'png';
+  if (mimeType === 'image/webp') return 'webp';
+  return 'bin';
+};
+
+const uploadDataImageToStorage = async (dataUrl: string, objectPath: string) => {
+  if (!supabase) {
+    return null;
+  }
+
+  const match = dataUrl.trim().match(DATA_IMAGE_URL_PATTERN);
+  if (!match) {
+    return null;
+  }
+
+  const mimeType = match[1];
+  const response = await fetch(dataUrl);
+  const blob = await response.blob();
+
+  const { error } = await supabase.storage.from('product-images').upload(objectPath, blob, {
+    cacheControl: '31536000',
+    upsert: false,
+    contentType: mimeType || blob.type || 'application/octet-stream',
+  });
+
+  if (error) {
+    throw error;
+  }
+
+  const { data } = supabase.storage.from('product-images').getPublicUrl(objectPath);
+  return data?.publicUrl || null;
+};
+
+const sanitizeOrderItemForPersistence = async (orderId: string, item: OrderItem, index: number) => {
+  const itemImage = typeof item.image === 'string' ? item.image.trim() : '';
+  const previewUrl = typeof item.customization?.previewUrl === 'string' ? item.customization.previewUrl.trim() : '';
+  const customImageUrl = typeof (item.customization as any)?.customImageUrl === 'string' ? String((item.customization as any).customImageUrl).trim() : '';
+  const candidateDataUrl = [previewUrl, customImageUrl, itemImage].find(isDataImageUrl) as string | undefined;
+
+  if (!candidateDataUrl) {
+    return item;
+  }
+
+  try {
+    const mimeMatch = candidateDataUrl.match(DATA_IMAGE_URL_PATTERN);
+    const extension = getDataImageExtension(mimeMatch?.[1] || 'image/jpeg');
+    const objectPath = `orders/${orderId}/${String(item.productId || 'item')}-${index}-${Date.now()}.${extension}`;
+    const publicUrl = await uploadDataImageToStorage(candidateDataUrl, objectPath);
+
+    if (!publicUrl) {
+      return {
+        ...item,
+        image: itemImage && !isDataImageUrl(itemImage) ? itemImage : undefined,
+        customization: item.customization ? {
+          ...item.customization,
+          previewUrl: previewUrl && !isDataImageUrl(previewUrl) ? previewUrl : undefined,
+          ...(customImageUrl ? { customImageUrl: undefined } : {}),
+        } : item.customization,
+      };
+    }
+
+    return {
+      ...item,
+      image: publicUrl,
+      customization: item.customization ? {
+        ...item.customization,
+        previewUrl: publicUrl,
+        ...(customImageUrl ? { customImageUrl: publicUrl } : {}),
+      } : item.customization,
+    };
+  } catch (error) {
+    console.warn('[DevsFolk] Failed to upload order preview image to storage; stripping embedded base64 before persistence.', error);
+    return {
+      ...item,
+      image: itemImage && !isDataImageUrl(itemImage) ? itemImage : undefined,
+      customization: item.customization ? {
+        ...item.customization,
+        previewUrl: previewUrl && !isDataImageUrl(previewUrl) ? previewUrl : undefined,
+        ...(customImageUrl ? { customImageUrl: undefined } : {}),
+      } : item.customization,
+    };
+  }
+};
+
+const sanitizeOrderForPersistence = async (order: Order) => {
+  const sanitizedItems: OrderItem[] = [];
+
+  for (const [index, item] of (order.items || []).entries()) {
+    sanitizedItems.push(await sanitizeOrderItemForPersistence(order.id, item, index));
+  }
+
+  return {
+    ...order,
+    items: sanitizedItems,
+  };
+};
+
 const inferLineItemSource = (item: any): 'printify' | 'etsy' | undefined => {
   if (!item || typeof item !== 'object') {
     return undefined;
@@ -1007,14 +1116,16 @@ const persistOrderToSupabase = async (order: Order, paymentMethod?: string): Pro
     };
   }
 
+  const sanitizedOrder = await sanitizeOrderForPersistence(order);
+
   let { error } = await supabase
     .from('orders')
-    .insert(toOrderRow(order, paymentMethod));
+    .insert(toOrderRow(sanitizedOrder, paymentMethod));
 
   if (error && isLegacyOrderColumnError(error.message)) {
     const legacyResult = await supabase
       .from('orders')
-      .insert(toLegacyOrderRow(order, paymentMethod));
+      .insert(toLegacyOrderRow(sanitizedOrder, paymentMethod));
     error = legacyResult.error;
   }
 
@@ -1060,10 +1171,10 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const [settingsResult, categoriesResult, productsResult, reviewsResult, printifyCatalogResult] = await Promise.all([
       supabase.from('store_settings').select('value').eq('id', 'default').maybeSingle(),
-      supabase.from('categories').select('*').order('display_order', { ascending: true }),
-      supabase.from('products').select('*').order('display_order', { ascending: true }),
-      supabase.from('reviews').select('*').order('created_at', { ascending: false }),
-      supabase.from('printify_catalog').select('*').order('title', { ascending: true }),
+      supabase.from('categories').select('id, name, slug, description, image_url, display_order, created_at').order('display_order', { ascending: true }),
+      supabase.from('products').select('id, category_id, name, slug, description, price, discount_price, images, stock, is_featured, display_order, colors, sizes, variants, variant_images, created_at, is_printify, source, printify_product_id, printify_catalog_id').order('display_order', { ascending: true }),
+      supabase.from('reviews').select('id, product_id, user_name, rating, comment, created_at').order('created_at', { ascending: false }),
+      supabase.from('printify_catalog').select('id, product_id, blueprint_id, title, category, brand, model, tags, product_status, description, images, mockups, variant_images, providers, variants, print_areas, shipping, sync_details, base_cost, retail_price, selling_price, variant_selling_prices, colors, sizes, color_mockups, sync_status, print_provider_id, is_enabled, last_synced').order('title', { ascending: true }),
     ]);
 
     if (settingsResult.error) {
@@ -1199,7 +1310,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const { data: orderRows, error } = await supabase
       .from('orders')
-      .select('*')
+      .select('id, source, customer_name, customer_email, customer_phone, customer_address, shipping_address, items, total, status, created_at, payment_method, printify_order_id, printify_sync_status, printify_error_log')
       .order('created_at', { ascending: false });
 
     if (error || !orderRows) {
@@ -1228,15 +1339,16 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let syncedAnyOrders = false;
 
     for (const pendingOrder of pendingOrders) {
+      const sanitizedOrder = await sanitizeOrderForPersistence(pendingOrder.order);
       let { error } = await supabase
         .from('orders')
-        .insert(toOrderRow(pendingOrder.order, pendingOrder.paymentMethod));
+        .insert(toOrderRow(sanitizedOrder, pendingOrder.paymentMethod));
 
       if (error) {
         if (error.message.includes('printify_order_id') || error.message.includes('printify_sync_status') || error.message.includes('printify_error_log')) {
           const legacyResult = await supabase
             .from('orders')
-            .insert(toLegacyOrderRow(pendingOrder.order, pendingOrder.paymentMethod));
+            .insert(toLegacyOrderRow(sanitizedOrder, pendingOrder.paymentMethod));
           error = legacyResult.error;
         }
 

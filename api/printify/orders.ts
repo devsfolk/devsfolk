@@ -576,7 +576,7 @@ const getOrderFromDatabase = async (orderId: string) => {
     throw new Error('Supabase database credentials are not configured on the backend.');
   }
 
-  const orderResponse = await fetch(`${supabaseUrl}/rest/v1/orders?id=eq.${orderId}&select=*`, {
+  const orderResponse = await fetch(`${supabaseUrl}/rest/v1/orders?id=eq.${orderId}&select=id,source,customer_name,customer_email,customer_phone,customer_address,shipping_address,items,total,status,created_at,payment_method,printify_order_id,printify_sync_status,printify_error_log`, {
     headers: {
       apikey: supabaseServiceRoleKey,
       Authorization: `Bearer ${supabaseServiceRoleKey}`,
