@@ -50,6 +50,7 @@ create table if not exists public.products (
   colors jsonb not null default '[]'::jsonb,
   sizes jsonb not null default '[]'::jsonb,
   variants jsonb not null default '[]'::jsonb,
+  variant_images jsonb not null default '{}'::jsonb,
   source text not null default 'printify',
   created_at bigint not null
 );
@@ -69,6 +70,7 @@ create table if not exists public.orders (
   customer_email text not null default '',
   customer_phone text not null,
   customer_address text not null,
+  shipping_address jsonb,
   items jsonb not null default '[]'::jsonb,
   total numeric(12, 2) not null,
   status text not null check (status in ('PENDING', 'PROCESSING', 'COMPLETED', 'CANCELLED', 'ABANDONED')),
