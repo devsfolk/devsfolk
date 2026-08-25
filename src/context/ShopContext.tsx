@@ -4,6 +4,7 @@ import { TEMPLATES } from '../lib/templates';
 import { hasSupabaseConfig, supabase } from '../lib/supabase';
 import { normalizePrintifyPrintAreas } from '../lib/printifyPrintAreas';
 import { resolvePrintifyProductVariant } from '../lib/printifyVariantSelection';
+import { validateProductImageDataUrl } from '../lib/productImageUpload';
 
 interface CartItem extends OrderItem {
   image: string;
@@ -723,10 +724,15 @@ const uploadDataImageToStorage = async (dataUrl: string, objectPath: string) => 
 
   const match = dataUrl.trim().match(DATA_IMAGE_URL_PATTERN);
   if (!match) {
-    return null;
+    throw new Error('Please upload a JPEG, PNG, or WebP image.');
   }
 
   const mimeType = match[1];
+  const validationError = validateProductImageDataUrl(dataUrl);
+  if (validationError) {
+    throw new Error(validationError);
+  }
+
   const response = await fetch(dataUrl);
   const blob = await response.blob();
 
@@ -752,6 +758,11 @@ const sanitizeOrderItemForPersistence = async (orderId: string, item: OrderItem,
 
   if (!candidateDataUrl) {
     return item;
+  }
+
+  const validationError = validateProductImageDataUrl(candidateDataUrl);
+  if (validationError) {
+    throw new Error(validationError);
   }
 
   try {
@@ -781,7 +792,10 @@ const sanitizeOrderItemForPersistence = async (orderId: string, item: OrderItem,
         ...(customImageUrl ? { customImageUrl: publicUrl } : {}),
       } : item.customization,
     };
-  } catch (error) {
+  } catch (error: any) {
+    if (String(error?.message || '').startsWith('Please upload a') || String(error?.message || '').includes('smaller than')) {
+      throw error;
+    }
     console.warn('[DevsFolk] Failed to upload order preview image to storage; stripping embedded base64 before persistence.', error);
     return {
       ...item,
@@ -1116,7 +1130,16 @@ const persistOrderToSupabase = async (order: Order, paymentMethod?: string): Pro
     };
   }
 
-  const sanitizedOrder = await sanitizeOrderForPersistence(order);
+  let sanitizedOrder: Order;
+  try {
+    sanitizedOrder = await sanitizeOrderForPersistence(order);
+  } catch (error: any) {
+    console.error(`[DevsFolk Sync] Failed to sanitize order ${order.id} before Supabase persistence.`, error?.message || error);
+    return {
+      success: false,
+      error: error?.message || 'Failed to sanitize order images before saving.',
+    };
+  }
 
   let { error } = await supabase
     .from('orders')

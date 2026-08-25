@@ -7,6 +7,7 @@ import { BlueprintSearch } from '../BlueprintSearch';
 import { Upload, X, ChevronDown, ChevronUp, Trash2, ImagePlus, Loader2, Star } from 'lucide-react';
 import { TemplateFormData } from '@/hooks/useTemplateForm';
 import { supabase } from '@/lib/supabase';
+import { validateProductImageFile } from '@/lib/productImageUpload';
 
 interface DisplayTabProps {
   formData: TemplateFormData;
@@ -110,6 +111,12 @@ export const DisplayTab: React.FC<DisplayTabProps> = ({
   };
 
   const handleFileUpload = async (color: string, view: 'front' | 'back' | 'side', file: File) => {
+    const validationError = validateProductImageFile(file);
+    if (validationError) {
+      alert(validationError);
+      return;
+    }
+
     const uploadKey = `${color}-${view}`;
     setUploadingStates(prev => ({ ...prev, [uploadKey]: true }));
 

@@ -35,6 +35,7 @@ Note:
 - Create or verify the `product-images` bucket.
 - The consolidated schema file creates it as a public bucket.
 - The bucket needs authenticated write access for dashboard uploads.
+- App-level enforcement is now in place for `product-images` uploads: only JPEG/PNG/WebP images up to 5 MB are accepted before upload.
 
 ### API settings
 
@@ -76,4 +77,3 @@ Other deployment variables currently in the repo, but not Supabase-project speci
 5. Update Vercel env vars for both Preview and Production.
 6. Redeploy the app.
 7. Confirm the dashboard login, storefront, and uploads all work.
-
