@@ -1402,7 +1402,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const intervalId = window.setInterval(() => {
       void syncOrdersFromSupabase();
-    }, 5000);
+    }, 60000);
 
     return () => {
       window.clearInterval(intervalId);

@@ -134,14 +134,6 @@ export const OrdersPage: React.FC = () => {
 
   React.useEffect(() => {
     void refreshOrders();
-
-    const intervalId = window.setInterval(() => {
-      void refreshOrders();
-    }, 5000);
-
-    return () => {
-      window.clearInterval(intervalId);
-    };
   }, [refreshOrders]);
 
   const getStatusBadge = (status: string) => {
