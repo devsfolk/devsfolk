@@ -930,28 +930,32 @@ const inferProductSource = (product: Pick<Product, 'source' | 'isPrintify' | 'pr
   return undefined;
 };
 
-const toProductRow = (product: Product) => ({
-  id: product.id,
-  category_id: product.categoryId,
-  name: product.name,
-  slug: product.slug,
-  description: product.description,
-  price: product.price,
-  discount_price: product.discountPrice ?? null,
-  images: product.images,
-  stock: product.stock,
-  is_featured: product.isFeatured,
-  display_order: product.order ?? 0,
-  colors: product.colors || [],
-  sizes: product.sizes || [],
-  variants: product.variants || [],
-  variant_images: product.variantImages || {},
-  created_at: product.createdAt,
-  is_printify: Boolean(product.isPrintify) || Boolean(product.printifyProductId) || Boolean(product.printifyCatalogId),
-  source: inferProductSource(product) ?? null,
-  printify_product_id: product.printifyProductId ?? null,
-  printify_catalog_id: product.printifyCatalogId ?? null,
-});
+const toProductRow = (product: Product) => {
+  const source = inferProductSource(product);
+
+  return {
+    id: product.id,
+    category_id: product.categoryId,
+    name: product.name,
+    slug: product.slug,
+    description: product.description,
+    price: product.price,
+    discount_price: product.discountPrice ?? null,
+    images: product.images,
+    stock: product.stock,
+    is_featured: product.isFeatured,
+    display_order: product.order ?? 0,
+    colors: product.colors || [],
+    sizes: product.sizes || [],
+    variants: product.variants || [],
+    variant_images: product.variantImages || {},
+    created_at: product.createdAt,
+    is_printify: Boolean(product.isPrintify) || Boolean(product.printifyProductId) || Boolean(product.printifyCatalogId),
+    ...(source ? { source } : {}),
+    printify_product_id: product.printifyProductId ?? null,
+    printify_catalog_id: product.printifyCatalogId ?? null,
+  };
+};
 
 const toLegacyProductRow = (product: Product) => {
   const variants = (product.variants || []).filter((variant: any) => variant?.id !== '__printify_meta');
@@ -1075,58 +1079,66 @@ const toReviewRow = (review: Review) => ({
   created_at: review.createdAt,
 });
 
-const toOrderRow = (order: Order, paymentMethod?: string) => ({
-  id: order.id,
-  customer_name: order.customerName,
-  customer_email: order.customerEmail,
-  customer_phone: order.customerPhone,
-  customer_address: order.customerAddress,
-  items: order.shippingAddress
-    ? [
-        ...stripLegacyOrderMeta(order.items),
-        {
-          productId: '__shipping_address_meta',
-          name: 'Shipping Address Metadata',
-          price: 0,
-          quantity: 0,
-          shippingAddress: order.shippingAddress,
-        },
-      ]
-    : order.items,
-  total: order.total,
-  status: order.status,
-  payment_method: paymentMethod ?? order.paymentMethod ?? null,
-  created_at: order.createdAt,
-  printify_order_id: order.printifyOrderId ?? null,
-  printify_sync_status: order.printifySyncStatus ?? 'NOT_REQUIRED',
-  printify_error_log: order.printifyErrorLog ?? null,
-  source: order.source ?? getOrderSourceFromItems(order.items) ?? 'printify',
-});
+const toOrderRow = (order: Order, paymentMethod?: string) => {
+  const source = order.source ?? getOrderSourceFromItems(order.items);
 
-const toLegacyOrderRow = (order: Order, paymentMethod?: string) => ({
-  id: order.id,
-  customer_name: order.customerName,
-  customer_email: order.customerEmail,
-  customer_phone: order.customerPhone,
-  customer_address: order.customerAddress,
-  items: order.shippingAddress
-    ? [
-        ...stripLegacyOrderMeta(order.items),
-        {
-          productId: '__shipping_address_meta',
-          name: 'Shipping Address Metadata',
-          price: 0,
-          quantity: 0,
-          shippingAddress: order.shippingAddress,
-        },
-      ]
-    : order.items,
-  total: order.total,
-  status: order.status,
-  payment_method: paymentMethod ?? order.paymentMethod ?? null,
-  created_at: order.createdAt,
-  source: order.source ?? getOrderSourceFromItems(order.items) ?? 'printify',
-});
+  return {
+    id: order.id,
+    customer_name: order.customerName,
+    customer_email: order.customerEmail,
+    customer_phone: order.customerPhone,
+    customer_address: order.customerAddress,
+    items: order.shippingAddress
+      ? [
+          ...stripLegacyOrderMeta(order.items),
+          {
+            productId: '__shipping_address_meta',
+            name: 'Shipping Address Metadata',
+            price: 0,
+            quantity: 0,
+            shippingAddress: order.shippingAddress,
+          },
+        ]
+      : order.items,
+    total: order.total,
+    status: order.status,
+    payment_method: paymentMethod ?? order.paymentMethod ?? null,
+    created_at: order.createdAt,
+    printify_order_id: order.printifyOrderId ?? null,
+    printify_sync_status: order.printifySyncStatus ?? 'NOT_REQUIRED',
+    printify_error_log: order.printifyErrorLog ?? null,
+    ...(source ? { source } : {}),
+  };
+};
+
+const toLegacyOrderRow = (order: Order, paymentMethod?: string) => {
+  const source = order.source ?? getOrderSourceFromItems(order.items);
+
+  return {
+    id: order.id,
+    customer_name: order.customerName,
+    customer_email: order.customerEmail,
+    customer_phone: order.customerPhone,
+    customer_address: order.customerAddress,
+    items: order.shippingAddress
+      ? [
+          ...stripLegacyOrderMeta(order.items),
+          {
+            productId: '__shipping_address_meta',
+            name: 'Shipping Address Metadata',
+            price: 0,
+            quantity: 0,
+            shippingAddress: order.shippingAddress,
+          },
+        ]
+      : order.items,
+    total: order.total,
+    status: order.status,
+    payment_method: paymentMethod ?? order.paymentMethod ?? null,
+    created_at: order.createdAt,
+    ...(source ? { source } : {}),
+  };
+};
 
 const isLegacyOrderColumnError = (message: string) => (
   message.includes('printify_order_id') ||
