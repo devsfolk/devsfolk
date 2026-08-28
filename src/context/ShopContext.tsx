@@ -918,6 +918,18 @@ const toCategoryRow = (category: Category) => ({
   created_at: category.createdAt,
 });
 
+const inferProductSource = (product: Pick<Product, 'source' | 'isPrintify' | 'printifyProductId' | 'printifyCatalogId'>): Product['source'] | undefined => {
+  if (product.source) {
+    return product.source;
+  }
+
+  if (product.isPrintify || product.printifyProductId || product.printifyCatalogId) {
+    return 'printify';
+  }
+
+  return undefined;
+};
+
 const toProductRow = (product: Product) => ({
   id: product.id,
   category_id: product.categoryId,
@@ -935,8 +947,8 @@ const toProductRow = (product: Product) => ({
   variants: product.variants || [],
   variant_images: product.variantImages || {},
   created_at: product.createdAt,
-  is_printify: product.isPrintify ?? false,
-  source: product.source ?? 'printify',
+  is_printify: Boolean(product.isPrintify) || Boolean(product.printifyProductId) || Boolean(product.printifyCatalogId),
+  source: inferProductSource(product) ?? null,
   printify_product_id: product.printifyProductId ?? null,
   printify_catalog_id: product.printifyCatalogId ?? null,
 });
